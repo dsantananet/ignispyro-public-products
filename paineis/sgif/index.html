@@ -675,11 +675,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <p class="hint">A concentração espacial é calculada para ignições. Sem coordenadas verificadas para os pedidos de queimas e queimadas, a comparação desses pedidos é municipal.</p>
 <details id="preview"><summary>Ver o mapa territorial nesta página</summary><div id="map-box"></div></details>
 </section>
-<section id="historico" class="panel" aria-labelledby="tit-hist" hidden><h2 id="tit-hist">Histórico mensal · SGIF</h2><p class="meta">Ocorrências na camada SGIF. Cópia verificada em 15/12/2026 às 09h08 UTC. Para um ano incompleto, selecione o último mês fechado para comparar períodos homólogos.</p>
+<section id="historico" class="panel" aria-labelledby="tit-hist" hidden><h2 id="tit-hist">Histórico mensal · SGIF</h2><p class="meta">Ocorrências na camada SGIF. Cópia verificada em 15/12/2026 às 09h08 UTC. O gráfico, a tabela e o CSV comparam apenas meses fechados e representados nos dois anos.</p>
 <div class="toolbar"><label>Ano<select id="ano"></select></label><label>Comparar com<select id="comp"></select></label><label>Até ao mês<select id="mes"></select></label><button id="csv" class="open" type="button">Descarregar CSV</button></div>
-<div class="metrics" id="metrics" aria-live="polite"></div><div class="legend" id="legend"></div><div class="chart" id="chart" aria-hidden="true"></div>
+<p class="meta" id="hist-period" aria-live="polite"></p><div class="metrics" id="metrics" aria-live="polite"></div><div class="legend" id="legend"></div><div class="chart" id="chart" aria-hidden="true"></div>
 <table class="rows"><caption>Ocorrências por mês na seleção</caption><thead id="heads"></thead><tbody id="lines"></tbody></table>
-<p class="meta">Sem registos no mês: 0. Meses posteriores ao último mês representado no ano: sem dados. As contagens são ocorrências, não pedidos de fogo nem área ardida.</p></section>
+<p class="meta">Um zero indica ausência de ocorrências registadas num mês fechado. Meses parciais ou sem dados não entram na comparação. As contagens são ocorrências, não pedidos de fogo nem área ardida.</p></section>
 <section id="cartografia" class="panel" aria-labelledby="tit-cart" hidden><h2 id="tit-cart">Cartografia interativa</h2><p class="meta">Portugal continental · consulta municipal de 01/01 a 14/12/2026 (recolhas de 15/12: SGIF 12:03 UTC; queimas e queimadas 04:07 UTC). A classificação por município não representa a localização de pedidos individuais.</p>
 <div class="toolbar" aria-label="Opções de cartografia"><label>Indicador<select id="mapmetric"><option value="ignicoes">Ignições</option><option value="queimas">Queimas</option><option value="queimadas">Queimadas</option></select></label><label>Mapa base<select id="mapbase"><option value="plain">Claro · limites municipais</option><option value="osm">Ruas · OpenStreetMap</option><option value="rgb">Ortofoto DGT 2025 · RGB</option><option value="irg">Ortofoto DGT 2025 · infravermelho</option></select></label><label>Município<select id="maptown"><option value="">Portugal continental</option></select></label><button id="whole" type="button" class="open">Enquadrar Portugal</button></div>
 <div id="open-map" aria-label="Mapa interativo de municípios de Portugal continental" tabindex="0"></div><p id="map-scale" class="meta"></p><p id="map-value" class="hint" aria-live="polite">Selecione um município no mapa ou na lista.</p><p id="map-provider" class="meta" aria-live="polite"></p><p class="meta">Limites municipais: DGT, CAOP2025, generalizados para visualização. A cor indica a classe da contagem; ausência de valor não é zero. As ortofotos não são uma carta militar.</p>
@@ -689,14 +689,21 @@ svg.leaflet-image-layer.leaflet-interactive path {
 const $=id=>document.getElementById(id);
 const db=JSON.parse($('data').textContent), years=Object.keys(db).map(Number).sort((a,b)=>b-a);
 const months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const historicalSnapshotDate="2026-12-15";
+const [snapshotYear,snapshotMonth]=historicalSnapshotDate.split("-").map(Number);
+const closedThrough=y=>Math.min(db[y][12], Number(y)<snapshotYear?12:Number(y)===snapshotYear?snapshotMonth-1:0);
 const num=new Intl.NumberFormat('pt-PT');
 const el=(tag,val)=>{const a=document.createElement(tag);if(val!==undefined)a.textContent=val;return a};
 const option=(select,value,label)=>{const z=el('option',label);z.value=value;select.append(z)};
 const yearsFill=(s,initial)=>{years.forEach(y=>option(s,y,String(y)));s.value=initial};
-yearsFill($('ano'),years[0]);yearsFill($('comp'),years[1]||years[0]);months.forEach((v,i)=>option($('mes'),i+1,v));$('mes').value=11;
-function compute(){const a=$('ano').value,b=$('comp').value;const max=Number($('mes').value);const row=i=>[months[i],i<db[a][12]?db[a][i]:null,i<db[b][12]?db[b][i]:null];return {a,b,max,rows:months.map((_,i)=>row(i))}}
+yearsFill($('ano'),years[0]);yearsFill($('comp'),years[1]||years[0]);months.forEach((v,i)=>option($('mes'),i+1,v));$('mes').value=Math.min(closedThrough(years[0]),closedThrough(years[1]||years[0]))||1;
+function compute(){const a=$('ano').value,b=$('comp').value;const requested=Number($('mes').value);const max=Math.min(requested,closedThrough(a),closedThrough(b));const rows=months.map((m,i)=>[m,i<max?db[a][i]:null,i<max?db[b][i]:null]);return {a,b,max,requested,rows}}
 const fmt=v=>v===null?'Sem dados':num.format(v);
-function render(){const {a,b,max,rows}=compute();const data=rows.slice(0,max);const common=data.filter(r=>r[1]!==null&&r[2]!==null);
+function render(){const {a,b,max,requested,rows}=compute();const data=rows.slice(0,max);const common=data.filter(r=>r[1]!==null&&r[2]!==null);
+const period=max?'Período comparado: janeiro a '+months[max-1]+'.':'Sem meses fechados em comum.';
+const omitted=max<requested?' A seleção inclui meses sem cobertura completa nos dois anos.':'';
+const provisional=[a,b].includes(String(snapshotYear))&&requested>=snapshotMonth&&db[snapshotYear]?.[12]>=snapshotMonth?' '+months[snapshotMonth-1]+' '+snapshotYear+': '+num.format(db[snapshotYear][snapshotMonth-1])+' ocorrências provisórias no instantâneo, fora da comparação e do CSV.':'';
+$('hist-period').textContent=period+omitted+provisional;
 const sum=i=>common.reduce((n,r)=>n+r[i],0),x=sum(1),y=sum(2);
 const vals=[['Ocorrências '+a,common.length?fmt(x):'Sem dados'],['Ocorrências '+b,common.length?fmt(y):'Sem dados'],['Diferença em '+common.length+' meses comparáveis',common.length?(x-y>0?'+':'')+fmt(x-y):'Sem dados']];
 $('metrics').replaceChildren();for(const [l,v] of vals){const z=el('div');z.className='metric';z.append(el('strong',v),el('span',l));$('metrics').append(z)}
