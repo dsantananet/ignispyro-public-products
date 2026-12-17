@@ -15,7 +15,7 @@ window.ignispyroIniciarMapLibre = (() => {
       document.head.append(css,lib);
     });
   }
-  return async ({features,metric,base,town,status,source,key,names,cuts,colors,num,whole})=>{
+  return async ({features,metric,base,town,status,source,key,names,cuts,colors,num,whole,syncTown})=>{
     if(!('WebGL2RenderingContext' in window))throw Error('WebGL2 unavailable');
     const ml=await loadEngine(); if(!ml?.Map)throw Error('no MapLibre');
     const extent=[[-9.57,36.91],[-6.16,42.18]];
@@ -64,12 +64,12 @@ window.ignispyroIniciarMapLibre = (() => {
             map.setPaintProperty('municipios-poligonos','fill-opacity',b==='plain'?0.8:0.43);
           }
           map.on('error',e=>{if(e.sourceId==='fundo')source.textContent='Algumas imagens não carregaram. Os limites e indicadores continuam disponíveis.';});
-          map.on('click','municipios-poligonos',e=>{const code=e.features?.[0]?.properties?.code;if(code){town.value=code;pick(false)}});
+          map.on('click','municipios-poligonos',e=>{const code=e.features?.[0]?.properties?.code;if(code){syncTown(code);pick(false)}});
           map.on('mouseenter','municipios-poligonos',()=>{map.getCanvas().style.cursor='pointer'});
           map.on('mouseleave','municipios-poligonos',()=>{map.getCanvas().style.cursor=''});
           town.onchange=()=>pick(true);metric.onchange=()=>{map.setPaintProperty('municipios-poligonos','fill-color',bins());legend();pick(false)};
           base.onchange=raster;whole.onclick=()=>{town.value='';pick(false);restore()};
-          legend();pick(false);if(base.value!=='plain')raster();
+          legend();pick(Boolean(town.value));if(base.value!=='plain')raster();
           document.getElementById('open-map').dataset.engine='maplibre';
           resolve(map);
         }catch(e){fail(e)}
